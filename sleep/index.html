@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수면 주기 계산기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 한 칼럼 모바일 앱. 위에서 입력, 아래로 취침/기상 시각 카드 */
+:root {
+  --bg: #0f1226;
+  --panel: #181c38;
+  --line: #2a3060;
+  --text: #eceefc;
+  --muted: #9aa0cc;
+  --accent: #ffcf6b;
+  --good: #7be0b0;
+  --font-display: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  --font-body: "Noto Sans KR", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); }
+body { min-height: 100%; padding: 20px 16px 40px; }
+main { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-family: var(--font-display); font-size: 26px; margin: 4px 0 0; font-weight: 400; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 14px; margin: 0; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--panel); padding: 5px; border-radius: 14px; border: 1px solid var(--line); }
+.tabs button { font: inherit; font-size: 15px; font-weight: 500; padding: 11px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: #2a2208; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+label { font-size: 14px; color: var(--muted); }
+input[type="time"] { font: inherit; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.val { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+.sliders { display: flex; flex-direction: column; gap: 12px; }
+.slider-head { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px; }
+.result-title { font-size: 14px; color: var(--muted); margin: 0; }
+.cards { display: flex; flex-direction: column; gap: 10px; padding: 0; margin: 0; list-style: none; }
+.card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.card.best { border-color: var(--good); background: #14243a; }
+.time { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+.meta { text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tag { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.best .tag { color: var(--good); }
+.card.passed .time { color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0; }
+.msg { font-size: 14px; color: var(--accent); margin: 0; line-height: 1.5; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>수면 주기 계산기</h1>
+    <p class="sub">한 주기는 평균 90분. 주기가 끝나는 때 일어나면 덜 피곤해요.</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button id="tab-wake" role="tab" aria-selected="true">일어날 시각 → 자는 시각</button>
+    <button id="tab-now" role="tab" aria-selected="false">지금 자면 → 일어날 시각</button>
+  </div>
+
+  <section class="panel">
+    <div class="row" id="timeRow">
+      <label for="timeInput" id="timeLabel">일어날 시각</label>
+      <input type="time" id="timeInput" value="07:00">
+    </div>
+    <div class="sliders">
+      <div>
+        <div class="slider-head"><label for="fall">잠드는 데 걸리는 시간</label><span class="val" id="fallVal">15분</span></div>
+        <input type="range" id="fall" min="0" max="45" step="5" value="15">
+      </div>
+      <div>
+        <div class="slider-head"><label for="cycle">한 주기 길이</label><span class="val" id="cycleVal">90분</span></div>
+        <input type="range" id="cycle" min="80" max="110" step="5" value="90">
+      </div>
+    </div>
+  </section>
+
+  <p class="msg" id="msg" hidden></p>
+  <p class="result-title" id="resultTitle"></p>
+  <ul class="cards" id="cards"></ul>
+
+  <p class="note">초록색 테두리는 5~6주기(7.5~9시간) 추천이에요. 4주기(6시간)는 최소한으로 괜찮은 선택이고, 3주기 이하는 짧아요. 개인차가 있으니 며칠 써 보고 주기 길이를 맞춰 보세요.</p>
+</main>
+
+<script>
+(function () {
+  var mode = "wake";
+  var KEY = "sleep-calc-v1";
+  var store = {};
+  try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { store = {}; }
+  var $ = function (id) { return document.getElementById(id); };
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  function fmt(mins) {
+    mins = ((mins % 1440) + 1440) % 1440;
+    return pad(Math.floor(mins / 60)) + ":" + pad(mins % 60);
+  }
+  function parse(v) { var p = v.split(":"); return (+p[0]) * 60 + (+p[1]); }
+  function nowMins() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function hours(m) { return (Math.round(m / 6) / 10).toString().replace(/\.0$/, ""); }
+
+  function tag(n) {
+    if (n >= 5) return "추천";
+    if (n === 4) return "최소한";
+    return "짧아요";
+  }
+
+  function render() {
+    var fall = +$("fall").value, cyc = +$("cycle").value;
+    $("fallVal").textContent = fall + "분";
+    $("cycleVal").textContent = cyc + "분";
+    var base = parse($("timeInput").value);
+    var html = "";
+    var counts = mode === "wake" ? [6, 5, 4, 3] : [3, 4, 5, 6];
+    var now = nowMins();
+    $("msg").hidden = true;
+
+    if (mode === "wake") {
+      $("resultTitle").textContent = $("timeInput").value + "에 일어나려면 이 시각에 누우세요";
+      counts.forEach(function (n) {
+        var bed = base - fall - n * cyc;
+        var total = n * cyc;
+        // 지금까지 남은 분: 취침 시각까지
+        var diff = (((bed - now) % 1440) + 1440) % 1440;
+        var cls = "card" + (n >= 5 ? " best" : "");
+        html += '<li class="' + cls + '"><span class="time">' + fmt(bed) + '</span>' +
+          '<span class="meta">' + n + '주기 · ' + hours(total) + '시간 수면</span>' +
+          '<span class="tag">' + tag(n) + ' · 지금부터 ' + Math.floor(diff / 60) + '시간 ' + (diff % 60) + '분 뒤</span></li>';
+      });
+      // 지금 누우면 어떻게 되는지 안내
+      var untilWake = (((base - now - fall) % 1440) + 1440) % 1440;
+      var best = Math.floor(untilWake / cyc);
+      if (untilWake < 24 * 60) {
+        var rem = untilWake - best * cyc;
+        $("msg").hidden = false;
+        $("msg").textContent = "지금 바로 누우면 " + best + "주기를 채우고, " +
+          (rem === 0 ? "정확히 맞아요." : "주기가 끝난 뒤 " + rem + "분 더 자게 돼요. 기상 " + Math.min(rem, cyc - rem) + "분 " + (rem <= cyc / 2 ? "전에 주기가 끝나요." : "전까지 다음 주기가 이어져요."));
+      }
+    } else {
+      $("resultTitle").textContent = $("timeInput").value + "에 누우면 이 시각에 일어나는 게 좋아요";
+      counts.forEach(function (n) {
+        var wake = base + fall + n * cyc;
+        var cls = "card" + (n >= 5 ? " best" : "");
+        html += '<li class="' + cls + '"><span class="time">' + fmt(wake) + '</span>' +
+          '<span class="meta">' + n + '주기 · ' + hours(n * cyc) + '시간 수면</span>' +
+          '<span class="tag">' + tag(n) + '</span></li>';
+      });
+    }
+    $("cards").innerHTML = html;
+    if (mode === "wake") store.wake = $("timeInput").value;
+    store.fall = fall; store.cycle = cyc; store.mode = mode;
+    try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+  }
+
+  function setMode(m) {
+    mode = m;
+    $("tab-wake").setAttribute("aria-selected", m === "wake");
+    $("tab-now").setAttribute("aria-selected", m === "now");
+    if (m === "wake") {
+      $("timeLabel").textContent = "일어날 시각";
+      $("timeInput").value = store.wake || "07:00";
+    } else {
+      $("timeLabel").textContent = "자려는 시각";
+      var n = nowMins();
+      $("timeInput").value = pad(Math.floor(n / 60)) + ":" + pad(n % 60);
+    }
+    render();
+  }
+
+  $("tab-wake").addEventListener("click", function () { setMode("wake"); });
+  $("tab-now").addEventListener("click", function () { setMode("now"); });
+  ["timeInput", "fall", "cycle"].forEach(function (id) { $(id).addEventListener("input", render); });
+  var savedMode = store.mode === "now" ? "now" : "wake";
+  if (store.fall != null) $("fall").value = store.fall;
+  if (store.cycle != null) $("cycle").value = store.cycle;
+  setMode(savedMode);
+})();
+</script>
+</body>
+</html>
